@@ -740,6 +740,36 @@ export class SqliteCronStore {
 		return rows.map((row) => specToRecord(row));
 	}
 
+	/**
+	 * Enabled hub-managed recurring schedules with a next run, soonest
+	 * first. Filtering and ordering happen before the limit: taking the
+	 * newest-created specs first (as listSpecs does) would drop older
+	 * schedules that are due sooner, and file-backed specs would consume
+	 * limit slots they can never appear in. The source markers match
+	 * isHubManagedSpec so a file-backed spec cannot spoof its way in.
+	 */
+	public listUpcomingHubSchedules(limit: number): CronSpecRecord[] {
+		const rows = this.db
+			.prepare(
+				`SELECT * FROM cron_specs
+					WHERE source = 'hub-schedule'
+						AND substr(source_path, 1, ?) = ?
+						AND source_mtime_ms IS NULL
+						AND trigger_kind = 'schedule'
+						AND enabled = 1
+						AND removed = 0
+						AND next_run_at IS NOT NULL
+					ORDER BY next_run_at ASC, created_at ASC
+					LIMIT ?`,
+			)
+			.all(
+				HUB_SCHEDULE_SOURCE_PATH_PREFIX.length,
+				HUB_SCHEDULE_SOURCE_PATH_PREFIX,
+				Math.max(1, Math.floor(limit)),
+			);
+		return rows.map((row) => specToRecord(row));
+	}
+
 	public updateHubSchedule(
 		scheduleId: string,
 		updates: HubScheduleUpdateInput,

@@ -20,7 +20,6 @@ import {
 	type CronRunRecord,
 	type CronSpecRecord,
 	type ListRunsOptions,
-	type ListSpecsOptions,
 	SqliteCronStore,
 } from "../store/sqlite-cron-store";
 
@@ -473,20 +472,11 @@ export class HubScheduleService {
 		name: string;
 		nextRunAt: string;
 	}> {
-		const options: ListSpecsOptions = {
-			triggerKind: "schedule",
-			enabled: true,
-			limit,
-		};
 		return this.store
-			.listSpecs(options)
+			.listUpcomingHubSchedules(limit)
 			.flatMap((spec) =>
-				spec.source === "hub-schedule" && spec.nextRunAt
-					? [{ spec, nextRunAt: spec.nextRunAt }]
-					: [],
+				spec.nextRunAt ? [{ spec, nextRunAt: spec.nextRunAt }] : [],
 			)
-			.sort((a, b) => String(a.nextRunAt).localeCompare(String(b.nextRunAt)))
-			.slice(0, limit)
 			.map(({ spec, nextRunAt }) => ({
 				scheduleId: spec.externalId,
 				name: spec.title,

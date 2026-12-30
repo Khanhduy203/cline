@@ -695,4 +695,77 @@ describe("HubScheduleService", () => {
 			}
 		},
 	);
+
+	sqliteIt(
+		"returns the soonest upcoming runs, not the newest schedules",
+		async () => {
+			const dbPath = await createTempDbPath();
+			cleanupPaths.push(dbPath);
+			const store = new SqliteCronStore({ dbPath });
+			// Distinct created_at values, oldest first: the schedule due
+			// soonest is created first, so a limit applied before sorting
+			// by next run (newest-created first) drops it. The newest spec
+			// is file-backed and must not consume an upcoming slot either.
+			const seed = (
+				scheduleId: string,
+				nextRunAt: string,
+				hubManaged: boolean,
+			) => {
+				const upserted = store.upsertSpec({
+					externalId: scheduleId,
+					sourcePath: hubManaged
+						? `hub/schedules/${scheduleId}.cron.md`
+						: `${scheduleId}.cron.md`,
+					triggerKind: "schedule",
+					sourceHash: `hash-${scheduleId}`,
+					parseStatus: "valid",
+					spec: {
+						triggerKind: "schedule",
+						id: scheduleId,
+						title: scheduleId,
+						prompt: "Do the work",
+						workspaceRoot: "/workspace",
+						schedule: "0 * * * *",
+						enabled: true,
+						source: hubManaged ? "hub-schedule" : undefined,
+					},
+				});
+				store.updateSpecNextRunAt(upserted.record.specId, nextRunAt);
+			};
+			vi.useFakeTimers({ toFake: ["Date"] });
+			try {
+				vi.setSystemTime(new Date("2026-01-01T00:00:00.000Z"));
+				seed("sched-soonest", "2027-01-01T01:00:00.000Z", true);
+				vi.setSystemTime(new Date("2026-01-01T00:00:01.000Z"));
+				seed("sched-middle", "2027-01-01T02:00:00.000Z", true);
+				vi.setSystemTime(new Date("2026-01-01T00:00:02.000Z"));
+				seed("sched-latest", "2027-01-01T03:00:00.000Z", true);
+				vi.setSystemTime(new Date("2026-01-01T00:00:03.000Z"));
+				seed("file-backed", "2027-01-01T00:30:00.000Z", false);
+			} finally {
+				vi.useRealTimers();
+				store.close();
+			}
+
+			const service = new HubScheduleService({
+				dbPath,
+				specs: { cronSpecsDir: join(dirname(dbPath), "cron") },
+				runtimeHandlers: {
+					startSession: vi.fn(async () => ({ sessionId: "unused" })),
+					sendSession: vi.fn(async () => ({
+						result: { text: "unused" },
+					})),
+					abortSession: vi.fn(async () => ({ applied: true })),
+					stopSession: vi.fn(async () => ({ applied: true })),
+				},
+			});
+			try {
+				expect(service.getUpcomingRuns(2).map((run) => run.scheduleId)).toEqual(
+					["sched-soonest", "sched-middle"],
+				);
+			} finally {
+				await service.dispose();
+			}
+		},
+	);
 });

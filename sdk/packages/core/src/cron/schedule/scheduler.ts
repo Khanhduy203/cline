@@ -98,6 +98,10 @@ export interface ParsedCron {
 	daysOfMonth: number[];
 	months: number[];
 	daysOfWeek: number[];
+	/** True when the day-of-month field is not `*`. */
+	dayOfMonthRestricted: boolean;
+	/** True when the day-of-week field is not `*`. */
+	dayOfWeekRestricted: boolean;
 }
 
 interface CronDateParts {
@@ -153,6 +157,8 @@ export function parseCron(pattern: string): ParsedCron {
 			6,
 			DOW_NAMES,
 		),
+		dayOfMonthRestricted: getRequiredField(fields, 2, pattern) !== "*",
+		dayOfWeekRestricted: getRequiredField(fields, 4, pattern) !== "*",
 	};
 }
 
@@ -238,11 +244,29 @@ function getLocalCronDateParts(timestampMs: number): CronDateParts {
 	};
 }
 
+/**
+ * Standard cron day matching: when both day-of-month and day-of-week are
+ * restricted (neither is `*`), a day matches when either field matches, so
+ * `0 9 1 * MON` runs on the 1st and on every Monday. When only one field is
+ * restricted, that field alone decides.
+ */
+function cronDayMatches(
+	cron: ParsedCron,
+	dayOfMonth: number,
+	dayOfWeek: number,
+): boolean {
+	const domMatches = cron.daysOfMonth.includes(dayOfMonth);
+	const dowMatches = cron.daysOfWeek.includes(dayOfWeek);
+	if (cron.dayOfMonthRestricted && cron.dayOfWeekRestricted) {
+		return domMatches || dowMatches;
+	}
+	return domMatches && dowMatches;
+}
+
 function cronMatchesParts(cron: ParsedCron, parts: CronDateParts): boolean {
 	return (
 		cron.months.includes(parts.month) &&
-		cron.daysOfMonth.includes(parts.dayOfMonth) &&
-		cron.daysOfWeek.includes(parts.dayOfWeek) &&
+		cronDayMatches(cron, parts.dayOfMonth, parts.dayOfWeek) &&
 		cron.hours.includes(parts.hour) &&
 		cron.minutes.includes(parts.minute)
 	);
@@ -314,10 +338,7 @@ export function getNextCronTime(
 			continue;
 		}
 
-		if (
-			!cron.daysOfMonth.includes(dayOfMonth) ||
-			!cron.daysOfWeek.includes(dayOfWeek)
-		) {
+		if (!cronDayMatches(cron, dayOfMonth, dayOfWeek)) {
 			next = new Date(
 				next.getFullYear(),
 				next.getMonth(),

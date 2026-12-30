@@ -81,12 +81,21 @@ export async function readGitOriginUrl(
 	}
 }
 
-/** "owner/name" for GitHub remotes in https, ssh, or scp-like form. */
+/**
+ * "owner/name" for GitHub remotes in https, ssh, or scp-like form.
+ *
+ * The host is anchored so lookalikes (`notgithub.com`, a `github.com` path
+ * segment on another host) don't match, while GitHub's SSH-over-443 host
+ * (`ssh.github.com`) and explicit ports (`ssh://git@github.com:22/...`)
+ * still parse.
+ */
 export function parseGitHubRepoFullName(
 	remoteUrl: string | undefined,
 ): string | undefined {
 	const match = remoteUrl
 		?.trim()
-		.match(/github\.com[:/]([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/i);
+		.match(
+			/^(?:[a-z][a-z0-9+.-]*:\/\/)?(?:[^@/\s]+@)?(?:ssh\.)?github\.com(?::\d+)?[:/]([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/i,
+		);
 	return match ? `${match[1]}/${match[2]}`.toLowerCase() : undefined;
 }

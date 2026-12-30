@@ -46,6 +46,10 @@ describe("parseGitHubRepoFullName", () => {
 		["git@github.com:cline/cline.git", "cline/cline"],
 		["ssh://git@github.com/cline/cline-docs/", "cline/cline-docs"],
 		["https://x-access-token:secret@github.com/cline/cline.git", "cline/cline"],
+		// GitHub's documented SSH-over-HTTPS-port remote form.
+		["ssh://git@ssh.github.com:443/cline/cline.git", "cline/cline"],
+		["ssh://git@github.com:22/cline/cline.git", "cline/cline"],
+		["git@ssh.github.com:443/cline/cline.git", "cline/cline"],
 	])("reads %s", (remote, expected) => {
 		expect(parseGitHubRepoFullName(remote)).toBe(expected);
 	});
@@ -54,6 +58,9 @@ describe("parseGitHubRepoFullName", () => {
 		undefined,
 		"",
 		"https://gitlab.com/cline/cline.git",
+		"https://notgithub.com/cline/cline.git",
+		"https://github.com.example.com/cline/cline.git",
+		"https://example.com/github.com/cline/cline.git",
 	])("ignores %s", (remote) => {
 		expect(parseGitHubRepoFullName(remote)).toBeUndefined();
 	});
